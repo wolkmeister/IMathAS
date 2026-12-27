@@ -15,8 +15,8 @@ function extractReqScoreAids(array $json): array {
     $out = [];
     if ($json[0]=='&' || $json[0]=='|') {  // is boolean
         foreach ($json[1] as $r) {
-            if ($r[0]=='&' || $r[0]=='&') {
-                array_push($out, ...extractReqScoreAids($json[1]));
+            if ($r[0]=='&' || $r[0]=='|') {
+                array_push($out, ...extractReqScoreAids($r));
             } else {
                 array_push($out, $r[0]);
             }
