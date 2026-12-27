@@ -436,7 +436,7 @@ class AssessRecord
 
     // generate the questions and seeds
     list($oldquestions, $oldseeds) = $this->getOldQuestions();
-    list($questions, $seeds) = $this->assess_info->assignQuestionsAndSeeds($attempt);
+    list($questions, $seeds) = $this->assess_info->assignQuestionsAndSeeds($this->is_practice, $attempt, $oldquestions, $oldseeds);
     // build question data
     for ($k = 0; $k < count($questions); $k++) {
       $isWithdrawn = ($this->assess_info->getQuestionSetting($questions[$k], 'withdrawn') !== 0);
