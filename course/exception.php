@@ -224,7 +224,7 @@ if (!(isset($teacherid) || (isset($tutorid) && $tutoredit == 3))) { // loaded by
 		header('Location: ' . $backurl);
         exit;
 	} else if (isset($_POST['clear'])) {
-		$stm = $DBH->prepare("DELETE FROM imas_exceptions WHERE userid=:uid AND assessmentid=:aid");
+		$stm = $DBH->prepare("DELETE FROM imas_exceptions WHERE userid=:uid AND assessmentid=:aid AND itemtype='A'");
 		$stm->execute(array(':uid'=>$uid, ':aid'=>$aid));
 		header('Location: ' . $backurl);
         exit;
