@@ -825,8 +825,15 @@ class AssessInfo
       // the same questions from pool and shuffle order as well
       $RND->srand($this->curAid + $attempt + ($ispractice ? 1000 : 0));
     }
+    // group old seeds by question, since a question may have been used before
+    // in more than one attempt
+    $usedseeds = array();
     if ($oldquestions !== false && $oldseeds !== false) {
-      $oldseeds = array_combine($oldquestions, $oldseeds);
+      foreach ($oldquestions as $i=>$oldqid) {
+        $usedseeds[$oldqid][] = $oldseeds[$i];
+      }
+    } else {
+      $oldseeds = array();
     }
     foreach ($this->assessData['itemorder'] as $qid) {
       //if is some type of grouping of questions
@@ -909,9 +916,14 @@ class AssessInfo
     }
 
     //pick seeds
+    if ($this->assessData['shuffle']&4) { //all students same seed
+      // pick seed based on assessment ID, then continue on from the seeds
+      // already used
+      $firstseed = (count($oldseeds) > 0) ? max($oldseeds) + 1 : $this->curAid + ($ispractice?100:0);
+    }
     if ($this->assessData['shuffle']&2) { //all questions same seed
       if ($this->assessData['shuffle']&4) { //all students same seed
-        $seeds = array_fill(0, count($qout), $ispractice?$this->curAid+100:$this->curAid);
+        $seeds = array_fill(0, count($qout), $firstseed);
       } else {
         $fixedseeds = false;
         // if there are fixedseeds, pick one from the intersection
@@ -929,18 +941,13 @@ class AssessInfo
           }
         }
         if ($fixedseeds !== false && count($fixedseeds) > 0) {
-          if (count($fixedseeds)==1) {
-            $newseed = $fixedseeds[0];
-          } else {
-            shuffle($fixedseeds);
-            do {
-              $newseed = array_pop($fixedseeds);
-            } while ($oldseeds !== false && $newseed == $oldseeds[$oldquestions[0]]);
-          }
+          $newseed = $this->pickFixedSeed($fixedseeds, $oldseeds);
         } else {
+          $looplimit = 0;
           do {
             $newseed = rand(1,9999);
-          } while ($oldseeds !== false && $newseed == $oldseeds[$oldquestions[0]]);
+            $looplimit++;
+          } while ($looplimit < 10 && in_array($newseed, $oldseeds));
         }
         $seeds = array_fill(0, count($qout), $newseed);
       }
@@ -948,32 +955,32 @@ class AssessInfo
       if ($this->assessData['shuffle']&4) { //all students same seed
         foreach ($qout as $i=>$qid) {
           if (!empty($this->questionData[$qid]['fixedseeds'])) {
-            //using fixed seed list
+            //using fixed seed list. Use the first unused seed, or cycle
+            //through the list if they've all been used
+            $used = $usedseeds[$qid] ?? array();
             $n = count($this->questionData[$qid]['fixedseeds']);
-            $seeds[] = $this->questionData[$qid]['fixedseeds'][($ispractice?1:0) % $n];
+            $unused = array_diff($this->questionData[$qid]['fixedseeds'], $used);
+            if (count($used) > 0 && count($unused) > 0) {
+              $seeds[] = reset($unused);
+            } else {
+              $seeds[] = $this->questionData[$qid]['fixedseeds'][(count($used) + ($ispractice?1:0)) % $n];
+            }
           } else {
-            //pick seed based on assessment ID
-            $seeds[] = $i + $this->curAid + $attempt + ($ispractice?100:0);
+            $seeds[] = $firstseed + $i;
           }
         }
       } else { //regular selection
         foreach ($qout as $i=>$qid) {
           if (!empty($this->questionData[$qid]['fixedseeds'])) {
             //using fixed seed list
-            if ($oldseeds !== false && count($this->questionData[$qid]['fixedseeds']) > 1) {
-              //if we have oldseeds, remove it from selection
-              $unused = array_diff($this->questionData[$qid]['fixedseeds'], $oldseeds[$qid]);
-              $newseed = $unused[array_rand($unused, 1)];
-            } else {
-              $n = count($this->questionData[$qid]['fixedseeds']);
-              $newseed = $this->questionData[$qid]['fixedseeds'][rand(0, $n-1)];
-            }
+            $newseed = $this->pickFixedSeed($this->questionData[$qid]['fixedseeds'], $usedseeds[$qid] ?? array());
           } else {
             //random seed
             $looplimit = 0;
             do {
               $newseed = rand(1,9999);
-            } while ($looplimit < 10 && $oldseeds !== false && $oldseeds[$qid] == $newseed);
+              $looplimit++;
+            } while ($looplimit < 10 && in_array($newseed, $usedseeds[$qid] ?? array()));
           }
           $seeds[] = $newseed;
         }
@@ -982,6 +989,24 @@ class AssessInfo
     return array($qout, $seeds);
   }
 
+  /**
+  * Randomly pick a seed from a fixed seed list, avoiding ones already used.
+  * If all have been used, just avoids the last one used.
+  *
+  * @param  array $fixedseeds  The seeds to pick from.
+  * @param  array $used        Seeds already used, oldest first.
+  * @return int                The seed
+  */
+  private function pickFixedSeed($fixedseeds, $used) {
+    $unused = array_diff($fixedseeds, $used);
+    if (count($unused) == 0) {
+      $unused = array_diff($fixedseeds, array_slice($used, -1));
+    }
+    if (count($unused) == 0) { // there's only one seed
+      $unused = $fixedseeds;
+    }
+    return $unused[array_rand($unused, 1)];
+  }
 
   /**
   * Regen the question ID and seed.  Only changes the question if it was pooled.
